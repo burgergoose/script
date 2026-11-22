@@ -136,10 +136,30 @@ async function main() {
   // achroma.js is the main script - core/api.js (networking) and core/inject.js (page
   // injection) stay separate files locally, for easier editing, and are joined here.
   fs.rmSync(path.join(shared, 'core'), { recursive: true, force: true });
+  // notices.js first: it reads the #bypass-maint link flag before api.js tidies the address bar.
   const achromaSrc =
+    fs.readFileSync(path.join(root, 'public', 'core', 'notices.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(root, 'public', 'core', 'welcome.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(root, 'public', 'core', 'api.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(root, 'public', 'core', 'inject.js'), 'utf8');
   fs.writeFileSync(path.join(shared, 'achroma.js'), await obf(achromaSrc));
+
+  // The owner's notices (patch notes + maintenance switch) are written by admin/veil-admin.js; a
+  // rebuild keeps whatever was last saved there instead of the empty default.
+  const adminNotices = path.join(root, 'admin', 'updates.json');
+  if (fs.existsSync(adminNotices)) fs.copyFileSync(adminNotices, path.join(shared, 'updates.json'));
+
+  // Scramjet (the second engine). Its service worker stub is public/sj/sw.js (copied above); the
+  // engine's own files come from node_modules into the same folder, as published (not re-minified).
+  const sjDir = path.join(shared, 'sj');
+  fs.mkdirSync(sjDir, { recursive: true });
+  const mw = path.join(root, 'node_modules', '@mercuryworkshop');
+  for (const [pkg, files] of [
+    ['scramjet', ['scramjet.js', 'scramjet.wasm']],
+    ['scramjet-controller', ['controller.api.js', 'controller.inject.js', 'controller.sw.js']],
+  ]) {
+    for (const f of files) fs.copyFileSync(path.join(mw, pkg, 'dist', f), path.join(sjDir, f));
+  }
 
   if (scripts) {
     // lib.js is fetched from the scripts repo at runtime - don't ship our own copy.
