@@ -2,7 +2,7 @@
   "name": "TuxBox",
   "short_name": "TuxBox",
   "description": "A Linux virtual machine that runs inside Chrome.",
-  "start_url": "./",
+  "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0e13",
