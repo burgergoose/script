@@ -111,8 +111,13 @@ a.btn { text-decoration: none; }
 .menu[hidden] { display: none; }
 .menu .btn { width: 100%; justify-content: flex-start; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
-#toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(20px); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: calc(100vw - 32px); }
+#toast { position: fixed; left: 50%; top: calc(var(--bar) + 60px); transform: translateX(-50%) translateY(20px); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: calc(100vw - 32px); }
 #toast.show { opacity: 1; transform: translateX(-50%); }
+.hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 99px; background: #0d1117e6; border: 1px solid var(--line); font-size: 13px; color: var(--text); pointer-events: none; white-space: nowrap; box-shadow: 0 6px 24px #0008; }
+.hint svg { stroke: var(--accent); }
+.linkbtn { background: none; border: 0; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 0; margin-top: 12px; }
+.machine { font-size: 12px; color: var(--muted); font-weight: 500; }
+#stage.capture { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -121,6 +126,7 @@ a.btn { text-decoration: none; }
   <div class="brand">
     <div class="logo"><svg class="i" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
     <span class="name">TuxBox</span>
+    <span class="machine" id="machine-name"></span>
     <span class="chip load" id="status">Starting</span>
     <span class="saved" id="saved-at"></span>
   </div>
@@ -136,6 +142,7 @@ a.btn { text-decoration: none; }
 
 <main id="stage">
   <div id="fit"><div id="screen_container"><div></div><canvas style="display:none"></canvas></div></div>
+  <div class="hint" id="mouse-hint" hidden><svg class="i" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg><span>Click the desktop to use the mouse. Press <kbd>Esc</kbd> to get it back.</span></div>
 
   <div class="overlay" id="ov-boot">
     <div class="card">
@@ -144,6 +151,7 @@ a.btn { text-decoration: none; }
       <p id="boot-sub">Loading the Linux machine. This runs completely inside Chrome.</p>
       <div class="prog"><i id="boot-bar"></i></div>
       <div class="prog-txt" id="boot-txt">Preparing...</div>
+      <button class="linkbtn" id="b-showlog" hidden>Show what it's doing</button>
     </div>
   </div>
 
@@ -151,7 +159,7 @@ a.btn { text-decoration: none; }
     <div class="card">
       <div class="logo big-logo"><svg class="i" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
       <h1>Welcome back</h1>
-      <p>Your machine was saved <b id="resume-when"></b>. Pick up where you left off, or start a fresh one.</p>
+      <p>Your <span id="resume-name">machine</span> was saved <b id="resume-when"></b>. Pick up where you left off, or start a fresh one.</p>
       <div class="stack">
         <button class="btn primary" id="b-resume"><svg class="i" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>Resume my machine</button>
         <button class="btn ghost" id="b-fresh">Start a fresh machine</button>
@@ -162,8 +170,8 @@ a.btn { text-decoration: none; }
 </main>
 
 <div class="foot">
-  <span>Click the screen, then type</span>
-  <span>Files: <b>/mnt</b></span>
+  <span id="foot-1">Click the screen, then type</span>
+  <span id="foot-2">Files: <b>/mnt</b></span>
   <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> paste</span>
   <span id="foot-mode"></span>
 </div>
@@ -206,9 +214,11 @@ a.btn { text-decoration: none; }
 <dialog id="d-settings">
   <div class="dh"><h2>Settings</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="db">
+    <div class="row"><div><div class="t">Machine</div><div class="d">Each machine keeps its own save.</div></div>
+      <select id="set-machine"></select></div>
     <div class="row"><div><div class="t">Memory (RAM)</div><div class="d">Used the next time you start a fresh machine.</div></div>
-      <select id="set-ram"><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option></select></div>
-    <div class="row"><div><div class="t">Auto-save</div><div class="d">Saves every 3 minutes and whenever you switch away.</div></div>
+      <select id="set-ram"><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option><option value="512">512 MB</option></select></div>
+    <div class="row"><div><div class="t">Auto-save</div><div class="d">Saves every 5 minutes and whenever you switch away.</div></div>
       <label class="switch"><input type="checkbox" id="set-auto"><span></span></label></div>
     <div class="row"><div><div class="t">Erase saved machine</div><div class="d" id="set-snap">No saved machine.</div></div>
       <button class="btn ghost danger" id="b-erase">Erase</button></div>
@@ -219,37 +229,42 @@ a.btn { text-decoration: none; }
   <div class="dh"><h2>About TuxBox</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="db">
     <h3>What this is</h3>
-    <p>A small Linux computer that runs inside Chrome, using the v86 emulator. Nothing is installed on your Chromebook, and it works with no internet once it has loaded.</p>
-    <h3>Using it</h3>
+    <p>A Linux computer that runs inside Chrome, using the v86 emulator. Nothing is installed on your Chromebook, and it works with no internet once it has loaded.</p>
+    <h3>The two machines (Settings &gt; Machine)</h3>
     <ul>
-      <li>Click the black screen, then type. Try <code>ls</code>, <code>vi notes.txt</code>, <code>top</code> or <code>uname -a</code>.</li>
-      <li><b>Files</b> moves files between your Chromebook and Linux. Inside Linux they are in <code>/mnt</code>.</li>
-      <li><b>Save</b> keeps the whole machine (programs, files, what is on screen) so it comes back next time.</li>
-      <li><b>Keys</b> sends keys Chrome would otherwise keep, like <code>Ctrl+Alt+Del</code>.</li>
+      <li><b>Desktop</b> is Tiny Core Linux with windows, a dock, a terminal, a text editor and a control panel. The first start takes a minute or two. After you <b>Save</b>, it comes back in seconds.</li>
+      <li><b>Terminal</b> is a small, fast command-line Linux. It starts in seconds and has <b>Files</b>, which moves files between your Chromebook and Linux (they are in <code>/mnt</code>).</li>
+    </ul>
+    <h3>Using the desktop</h3>
+    <ul>
+      <li>Click the desktop to use the mouse inside Linux. Press <kbd>Esc</kbd> to get your mouse back.</li>
+      <li>The icons on the dock at the bottom open programs. The last one is the terminal. Clicking the desktop itself opens a menu.</li>
+      <li><b>Keys</b> sends keys Chrome would otherwise keep, like <code>Esc</code> or <code>Ctrl+Alt+Del</code>.</li>
     </ul>
     <h3>Good to know</h3>
     <ul>
       <li>It can't run Windows <code>.exe</code> programs. Only Linux programs run here.</li>
-      <li>This first version has no internet inside the machine.</li>
-      <li>Saves live in this browser only. Clearing site data erases them.</li>
+      <li>There is no internet inside the machine yet, so the desktop's "Apps" installer can't download anything.</li>
+      <li><b>Save</b> keeps the whole machine (open windows, programs, files). Saves live in this browser only. Clearing site data erases them.</li>
     </ul>
     <h3>Credits</h3>
-    <p>v86 emulator by Fabian Hemmer and contributors (BSD-2 licence, github.com/copy/v86). Linux/Buildroot image from the v86 project (GPL).</p>
+    <p>v86 emulator by Fabian Hemmer and contributors (BSD-2 licence, github.com/copy/v86). Tiny Core Linux by the Tiny Core team (tinycorelinux.net, GPL). Terminal Linux image from the v86 project (GPL).</p>
   </div>
 </dialog>
 
 <div id="toast" role="status"></div>
 
-<script>window.TUX={"mode":"web","base":"vendor/","v":"1.0.1","sizes":{"libv86.js":359857,"v86.wasm":2007347,"seabios.bin":131072,"vgabios.bin":36352,"linux4.iso":7731200}};</script>
+<script>window.TUX={"mode":"web","base":"vendor/","sizes":{"libv86.js":359857,"v86.wasm":2007347,"seabios.bin":131072,"vgabios.bin":36352,"tinycore.iso":25165824,"linux4.iso":7731200},"offlineMB":41,"v":"2.0.0","machines":{"desktop":{"name":"Desktop","label":"Tiny Core Linux 16.2","image":"tinycore.iso","ram":256,"vga":8,"desktop":true,"bootSecs":80},"terminal":{"name":"Terminal","label":"Buildroot Linux","image":"linux4.iso","ram":64,"files":true}},"defaultMachine":"desktop"};</script>
 
-<script>
-(() => {
+<script>(() => {
   'use strict';
   const CFG = window.TUX || { mode: 'web' };
+  const MACHINES = CFG.machines;
   const $ = (id) => document.getElementById(id);
-  const DB_NAME = 'tuxbox', STORE = 'snap', KEY = 'main';
-  const AUTO_MS = 3 * 60 * 1000;
-  let emu = null, running = false, booting = false, saving = false, lastSave = 0, currentRam = 64;
+  const DB_NAME = 'tuxbox', STORE = 'snap';
+  const AUTO_MS = 5 * 60 * 1000;
+  const ENGINE = [['libv86.js', 'engine'], ['v86.wasm', 'engine'], ['seabios.bin', 'BIOS'], ['vgabios.bin', 'BIOS']];
+  let emu = null, running = false, saving = false, lastSave = 0, currentRam = 64, locked = false;
 
   // ---------- small helpers ----------
   const prefs = (() => {
@@ -260,6 +275,10 @@ a.btn { text-decoration: none; }
       set: (k, v) => { p[k] = v; try { localStorage.setItem('tuxbox.prefs', JSON.stringify(p)); } catch {} },
     };
   })();
+  let mid = MACHINES[prefs.get('machine')] ? prefs.get('machine') : CFG.defaultMachine;
+  const M = () => MACHINES[mid];
+  const snapKey = () => 'snap-' + mid;
+
   let toastT;
   function toast(msg, ms = 2600) {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -277,7 +296,7 @@ a.btn { text-decoration: none; }
   function showSaved() { $('saved-at').textContent = lastSave ? 'Saved ' + ago(lastSave) : ''; }
   setInterval(showSaved, 30000);
 
-  // ---------- saved machine (IndexedDB) ----------
+  // ---------- saved machines (IndexedDB) ----------
   function idb() {
     return new Promise((res, rej) => {
       const r = indexedDB.open(DB_NAME, 1);
@@ -293,9 +312,9 @@ a.btn { text-decoration: none; }
       tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
     });
   }
-  const getSnap = () => idbDo('readonly', (s) => s.get(KEY)).catch(() => null);
-  const putSnap = (v) => idbDo('readwrite', (s) => s.put(v, KEY));
-  const delSnap = () => idbDo('readwrite', (s) => s.delete(KEY));
+  const getSnap = (k = snapKey()) => idbDo('readonly', (s) => s.get(k)).catch(() => null);
+  const putSnap = (v, k = snapKey()) => idbDo('readwrite', (s) => s.put(v, k));
+  const delSnap = (k = snapKey()) => idbDo('readwrite', (s) => s.delete(k));
 
   async function gz(buf, back) {
     const stream = new Blob([buf]).stream().pipeThrough(back ? new DecompressionStream('gzip') : new CompressionStream('gzip'));
@@ -303,9 +322,6 @@ a.btn { text-decoration: none; }
   }
 
   // ---------- loading the machine's files ----------
-  const PARTS = [
-    ['libv86.js', 'engine'], ['v86.wasm', 'engine'], ['seabios.bin', 'BIOS'], ['vgabios.bin', 'BIOS'], ['linux4.iso', 'Linux'],
-  ];
   function progress(frac, txt) {
     $('boot-bar').style.width = Math.round(frac * 100) + '%';
     if (txt) $('boot-txt').textContent = txt;
@@ -323,90 +339,142 @@ a.btn { text-decoration: none; }
     for (const c of chunks) { out.set(c, o); o += c.length; }
     return out.buffer;
   }
-  async function loadPart(name, i) {
-    const base = i / PARTS.length, step = 1 / PARTS.length;
-    if (CFG.mode === 'file') {
-      const el = document.getElementById('a-' + name);
-      if (!el) throw new Error('missing ' + name);
-      progress(base, 'Unpacking ' + PARTS[i][1] + '...');
-      const packed = await (await fetch('data:application/octet-stream;base64,' + el.textContent.trim())).arrayBuffer();
-      const out = await gz(packed, true);
-      progress(base + step);
-      return out;
-    }
-    const size = (CFG.sizes || {})[name] || 0;
-    return fetchWithProgress((CFG.base || 'vendor/') + name + (CFG.v ? '?v=' + CFG.v : ''), (got) => {
-      progress(base + step * (size ? Math.min(1, got / size) : 0.5), 'Downloading ' + PARTS[i][1] + '... ' + mb(got) + (size ? ' of ' + mb(size) : ''));
-    });
-  }
-  let filesP = null;
-  function loadAll() {
-    filesP = filesP || (async () => {
-      const got = {};
-      for (let i = 0; i < PARTS.length; i++) got[PARTS[i][0]] = await loadPart(PARTS[i][0], i);
-      if (!window.V86) {
-        const url = URL.createObjectURL(new Blob([got['libv86.js']], { type: 'text/javascript' }));
-        await new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = () => rej(new Error('engine failed to load')); document.head.appendChild(s); });
+  const fileCache = {};
+  function loadFile(name, label, from, to) {
+    fileCache[name] = fileCache[name] || (async () => {
+      if (CFG.mode === 'file') {
+        const el = document.getElementById('a-' + name);
+        if (!el) throw new Error('missing ' + name);
+        progress(from, 'Unpacking ' + label + '...');
+        await new Promise((r) => setTimeout(r, 30));
+        const packed = await (await fetch('data:application/octet-stream;base64,' + el.textContent.trim())).arrayBuffer();
+        return gz(packed, true);
       }
-      return got;
-    })().catch((e) => { filesP = null; throw e; });
-    return filesP;
+      const size = (CFG.sizes || {})[name] || 0;
+      return fetchWithProgress((CFG.base || 'vendor/') + name + (CFG.v ? '?v=' + CFG.v : ''), (got) => {
+        progress(from + (to - from) * (size ? Math.min(1, got / size) : 0.5), 'Downloading ' + label + '... ' + mb(got) + (size ? ' of ' + mb(size) : ''));
+      });
+    })().catch((e) => { delete fileCache[name]; throw e; });
+    return fileCache[name].then((b) => { progress(to); return b; });
+  }
+  async function loadMachine(m) {
+    const parts = ENGINE.concat([[m.image, m.label]]);
+    const sizes = parts.map((p) => (CFG.sizes || {})[p[0]] || 1);
+    const total = sizes.reduce((a, b) => a + b, 0);
+    const got = {}; let at = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const from = at / total; at += sizes[i];
+      got[parts[i][0]] = await loadFile(parts[i][0], parts[i][1], from, at / total);
+    }
+    if (!window.V86) {
+      const url = URL.createObjectURL(new Blob([got['libv86.js']], { type: 'text/javascript' }));
+      await new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = () => rej(new Error('engine failed to load')); document.head.appendChild(s); });
+    }
+    return got;
   }
 
   // ---------- fitting the screen to the window ----------
   const fit = $('fit'), stage = $('stage'), sc = $('screen_container');
+  const isGraphic = () => sc.querySelector('canvas').style.display !== 'none';
   function refit() {
     const txt = sc.firstElementChild, cv = sc.querySelector('canvas');
-    const graphic = cv.style.display !== 'none';
-    const w = graphic ? cv.offsetWidth : txt.offsetWidth, h = graphic ? cv.offsetHeight : txt.offsetHeight;
+    const g = isGraphic();
+    const w = g ? cv.offsetWidth : txt.offsetWidth, h = g ? cv.offsetHeight : txt.offsetHeight;
     if (!w || !h) return;
-    const sw = stage.clientWidth - 16, sh = stage.clientHeight - 16;
+    const sw = stage.clientWidth - (g ? 0 : 16), sh = stage.clientHeight - (g ? 0 : 16);
     let k = Math.min(sw / w, sh / h);
     if (k > 1) k = Math.max(1, Math.floor(k * 4) / 4);
     fit.style.transform = `scale(${k}) translate(-50%, -50%)`;
+    // shrunk pictures look better smoothed; enlarged ones stay crisp
+    if (g && cv.width) { const eff = k * w / cv.width; const ir = eff >= 1 ? 'pixelated' : 'auto'; if (cv.style.imageRendering !== ir) cv.style.imageRendering = ir; }
   }
   new ResizeObserver(refit).observe(stage);
   setInterval(refit, 400);
 
+  // ---------- labels for the current machine ----------
+  function applyMachineUi() {
+    const m = M();
+    $('machine-name').textContent = m.name;
+    $('b-files').hidden = !m.files;
+    $('b-copy').hidden = !!m.desktop;
+    $('foot-1').textContent = m.desktop ? 'Click the desktop to use the mouse, Esc to release' : 'Click the screen, then type';
+    $('foot-2').hidden = !m.files;
+    $('resume-name').textContent = m.name.toLowerCase();
+    $('mouse-hint').hidden = true;
+  }
+
+  // ---------- mouse: desktop machines use pointer lock ----------
+  function updateMouse() {
+    if (!emu) return;
+    const desk = !!M().desktop;
+    try { emu.mouse_set_enabled(desk ? locked : true); } catch {}
+    $('mouse-hint').hidden = !(desk && running && !locked && !usedMouse && $('ov-boot').hidden && !document.querySelector('dialog[open]'));
+    stage.classList.toggle('capture', desk && running && !locked);
+  }
+  stage.addEventListener('mousedown', (e) => {
+    if (!emu || !running || !M().desktop || locked || e.target.closest('.overlay')) return;
+    e.preventDefault();
+    emu.lock_mouse().catch(() => toast('Chrome would not hand over the mouse. Click the desktop again.'));
+  });
+  let usedMouse = false; // the hint can cover a window, so it goes away after the first capture
+  document.addEventListener('pointerlockchange', () => {
+    locked = !!document.pointerLockElement;
+    if (locked) usedMouse = true;
+    updateMouse();
+    if (locked) toast('Mouse is in Linux now. Press Esc to get it back.', 2200);
+  });
+  stage.addEventListener('contextmenu', (e) => { if (M().desktop) e.preventDefault(); });
+
   // ---------- starting ----------
+  let bootTimer = null;
+  function finishBoot() {
+    clearInterval(bootTimer); bootTimer = null;
+    $('ov-boot').hidden = true; $('b-showlog').hidden = true;
+    setStatus('Running', 'run');
+    refit(); updateMouse();
+  }
   async function boot(snapshot) {
-    booting = true;
-    $('ov-resume').hidden = true; $('ov-boot').hidden = false;
-    $('boot-title').textContent = snapshot ? 'Resuming your machine' : 'Starting TuxBox';
+    const m = M();
+    running = false;
+    $('ov-resume').hidden = true; $('ov-boot').hidden = false; $('b-showlog').hidden = true;
+    $('boot-title').textContent = snapshot ? 'Resuming your ' + m.name.toLowerCase() : 'Starting the ' + m.name.toLowerCase();
+    $('boot-sub').textContent = m.desktop && !snapshot
+      ? 'Loading Tiny Core Linux. The first start takes a minute or two. After you save, it comes back in seconds.'
+      : 'Loading the Linux machine. This runs completely inside Chrome.';
     setStatus('Loading', 'load');
+    clearInterval(bootTimer);
     try {
-      const f = await loadAll();
-      progress(1, snapshot ? 'Restoring your saved machine...' : 'Turning the machine on...');
+      const f = await loadMachine(m);
+      progress(m.desktop && !snapshot ? 0.05 : 1, snapshot ? 'Restoring your saved machine...' : 'Turning the machine on...');
       let state;
       if (snapshot) state = await gz(await snapshot.data.arrayBuffer(), true);
-      currentRam = snapshot ? snapshot.ram : Number(prefs.get('ram', 64));
+      currentRam = snapshot ? snapshot.ram : Number(prefs.get('ram-' + mid, m.ram));
       if (emu) { try { emu.destroy(); } catch {} emu = null; }
+      if (document.pointerLockElement) document.exitPointerLock();
       emu = new window.V86({
         wasm_fn: async (imports) => (await WebAssembly.instantiate(f['v86.wasm'], imports)).instance.exports,
         memory_size: currentRam * 1048576,
-        vga_memory_size: 8 * 1048576,
+        vga_memory_size: (m.vga || 8) * 1048576,
         screen_container: sc,
         bios: { buffer: f['seabios.bin'] },
         vga_bios: { buffer: f['vgabios.bin'] },
-        cdrom: { buffer: f['linux4.iso'] },
-        filesystem: {},
+        cdrom: { buffer: f[m.image] },
+        filesystem: m.files ? {} : undefined,
         initial_state: state ? { buffer: state } : undefined,
         autostart: true,
       });
-      if (!snapshot) tidyFirstBoot();
       emu.add_listener('emulator-started', () => {
-        running = true; booting = false;
-        $('ov-boot').hidden = true;
-        setStatus('Running', 'run');
+        running = true;
         for (const b of ['b-save', 'b-files', 'b-paste', 'b-keys', 'b-restart']) $(b).disabled = false;
-        refit();
+        if (m.desktop && !snapshot) waitForDesktop(m); else finishBoot();
+        if (!m.desktop && !snapshot) tidyFirstBoot();
+        updateMouse();
       });
       emu.add_listener('emulator-stopped', () => { if (running) setStatus('Paused', ''); });
     } catch (e) {
-      booting = false;
       setStatus('Error', 'bad');
       $('boot-title').textContent = 'TuxBox could not start';
-      $('boot-sub').innerHTML = '';
+      $('boot-sub').textContent = '';
       const p = document.createElement('span'); p.className = 'err';
       p.textContent = (e && e.message ? e.message : String(e)) + '. Try reloading the page.';
       $('boot-sub').appendChild(p);
@@ -414,13 +482,32 @@ a.btn { text-decoration: none; }
     }
   }
 
-  // On a fresh boot: once the shell prompt shows, quiet the kernel messages and print a short welcome.
+  // Desktop cold boot: keep the start screen up (with a time-based bar) until the desktop is drawn.
+  function waitForDesktop(m) {
+    const t0 = Date.now(), me = emu, expect = (m.bootSecs || 80) * 1000;
+    let seenGraphic = 0;
+    $('b-showlog').hidden = false;
+    setStatus('Booting', 'load');
+    bootTimer = setInterval(() => {
+      if (me !== emu) return clearInterval(bootTimer);
+      const el = Date.now() - t0;
+      const frac = 0.05 + 0.9 * (1 - Math.exp(-el / (expect * 0.6)));
+      progress(Math.min(frac, 0.97), 'Starting Linux... ' + Math.round(el / 1000) + 's');
+      const cv = sc.querySelector('canvas');
+      if (isGraphic() && cv.width >= 800) {
+        seenGraphic = seenGraphic || Date.now();
+        if (Date.now() - seenGraphic > 7000) { progress(1, 'Ready'); finishBoot(); toast('Desktop ready. Click it to use the mouse.', 4000); }
+      }
+    }, 250);
+  }
+  $('b-showlog').addEventListener('click', () => { $('ov-boot').hidden = true; refit(); });
+
+  // Terminal machine: once the shell prompt shows, quiet the kernel messages and print a short welcome.
   function tidyFirstBoot() {
     const me = emu, t0 = Date.now();
     const timer = setInterval(() => {
       if (me !== emu || Date.now() - t0 > 120000) return clearInterval(timer);
-      const txt = sc.firstElementChild.innerText;
-      if (!/~%/.test(txt)) return;
+      if (!/~%/.test(sc.firstElementChild.innerText)) return;
       clearInterval(timer);
       setTimeout(() => {
         if (me !== emu) return;
@@ -434,10 +521,11 @@ a.btn { text-decoration: none; }
   async function save(quiet) {
     if (!emu || !running || saving) return;
     saving = true; if (!quiet) setStatus('Saving', 'load');
+    const key = snapKey();
     try {
       const raw = await emu.save_state();
       const packed = await gz(raw);
-      await putSnap({ v: 1, ram: currentRam, when: Date.now(), size: packed.byteLength, data: new Blob([packed]) });
+      await putSnap({ v: 2, machine: mid, ram: currentRam, when: Date.now(), size: packed.byteLength, data: new Blob([packed]) }, key);
       lastSave = Date.now(); showSaved();
       if (!quiet) toast('Saved (' + mb(packed.byteLength) + '). It will come back next time.');
     } catch (e) {
@@ -449,7 +537,7 @@ a.btn { text-decoration: none; }
   }
   setInterval(() => { if (prefs.get('auto', true) && running && !document.hidden) save(true); }, AUTO_MS);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && prefs.get('auto', true) && running && Date.now() - lastSave > 20000) save(true);
+    if (document.hidden && prefs.get('auto', true) && running && Date.now() - lastSave > 60000) save(true);
   });
   window.addEventListener('beforeunload', (e) => {
     if (running && Date.now() - lastSave > 60000) { e.preventDefault(); e.returnValue = ''; }
@@ -457,9 +545,13 @@ a.btn { text-decoration: none; }
 
   // ---------- keyboard focus: dialogs and menus must not leak keys into Linux ----------
   function kb(on) { if (emu) try { emu.keyboard_set_status(on); } catch {} }
-  function openDialog(id) { closeMenus(); kb(false); $(id).showModal(); }
+  function openDialog(id) {
+    closeMenus();
+    if (document.pointerLockElement) document.exitPointerLock();
+    kb(false); $(id).showModal(); updateMouse();
+  }
   for (const d of document.querySelectorAll('dialog')) {
-    d.addEventListener('close', () => kb(true));
+    d.addEventListener('close', () => { kb(true); updateMouse(); });
     d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   }
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
@@ -494,15 +586,20 @@ a.btn { text-decoration: none; }
     closeMenus();
     const text = sc.firstElementChild.innerText.replace(/[  ]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
     try { await navigator.clipboard.writeText(text); toast('Copied what is on the screen.'); }
-    catch { toast('Chrome blocked copying. Use Paste > select the text instead.'); }
+    catch { toast('Chrome blocked copying here.'); }
   });
 
-  // ---------- paste ----------
+  // ---------- paste (typed key by key; the desktop needs a slower pace or keys get dropped) ----------
+  function typeText(t) {
+    kb(true);
+    t = t.replace(/\r\n?/g, '\n');
+    emu.keyboard_send_text(t, M().desktop ? 14 : 0);
+    if (t.length > 40) toast('Typing ' + t.length + ' characters...');
+  }
   $('b-paste').addEventListener('click', () => { openDialog('d-paste'); $('paste-txt').focus(); });
   $('b-type').addEventListener('click', () => {
     const t = $('paste-txt').value; $('d-paste').close();
-    kb(true); // the dialog's own close event comes later; Linux must hear the keys now
-    if (t && emu) { emu.keyboard_send_text(t.replace(/\r\n?/g, '\n')); toast('Typing ' + t.length + ' characters...'); }
+    if (t && emu) typeText(t);
   });
   window.addEventListener('keydown', async (e) => {
     if (!(e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) || !running) return;
@@ -510,11 +607,11 @@ a.btn { text-decoration: none; }
     e.preventDefault(); e.stopImmediatePropagation();
     try {
       const t = await navigator.clipboard.readText();
-      if (t) emu.keyboard_send_text(t.replace(/\r\n?/g, '\n'));
+      if (t) typeText(t);
     } catch { openDialog('d-paste'); $('paste-txt').focus(); }
   }, true);
 
-  // ---------- files (the shared /mnt folder) ----------
+  // ---------- files (the shared /mnt folder, terminal machine only) ----------
   let cwd = '/';
   const fs = () => emu && emu.fs9p;
   function listDir(path) {
@@ -525,6 +622,8 @@ a.btn { text-decoration: none; }
       return { name: n, path: p, dir: s.id >= 0 && f.IsDirectory(s.id), size: node ? node.size : 0 };
     }).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
   }
+  const ICON_DIR = '<svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
+  const ICON_FILE = '<svg class="i" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
   function renderFiles() {
     $('crumb').textContent = '/mnt' + (cwd === '/' ? '' : cwd.replace(/\/$/, ''));
     $('b-up').disabled = cwd === '/';
@@ -533,9 +632,7 @@ a.btn { text-decoration: none; }
     if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Empty. Add files above, or save files to /mnt inside Linux.'; ul.appendChild(li); return; }
     for (const it of items) {
       const li = document.createElement('li'); if (it.dir) li.className = 'dir';
-      li.innerHTML = it.dir
-        ? '<svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>'
-        : '<svg class="i" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
+      li.innerHTML = it.dir ? ICON_DIR : ICON_FILE;
       const n = document.createElement('span'); n.className = 'n'; n.textContent = it.name; li.appendChild(n);
       if (it.dir) {
         n.addEventListener('click', () => { cwd = it.path + '/'; renderFiles(); });
@@ -550,21 +647,22 @@ a.btn { text-decoration: none; }
       del.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
       del.addEventListener('click', () => {
         if (!confirm('Delete "' + it.name + '"' + (it.dir ? ' and everything in it' : '') + '? This cannot be undone.')) return;
-        try { it.dir ? fs().RecursiveDelete(it.path) : fs().DeleteNode(it.path); if (it.dir) fs().DeleteNode(it.path); } catch (e) { console.error(e); }
+        try { if (it.dir) { fs().RecursiveDelete(it.path); fs().DeleteNode(it.path); } else fs().DeleteNode(it.path); } catch (e) { console.error(e); }
         renderFiles();
       });
       li.appendChild(del);
       ul.appendChild(li);
     }
   }
+  function saveBlob(data, name, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: type || 'application/octet-stream' }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
   async function download(it) {
-    try {
-      const data = await emu.read_file(it.path);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-      a.download = it.name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    } catch (e) { toast('Could not read ' + it.name); console.error(e); }
+    try { saveBlob(await emu.read_file(it.path), it.name); }
+    catch (e) { toast('Could not read ' + it.name); console.error(e); }
   }
   async function upload(list) {
     let n = 0;
@@ -590,8 +688,8 @@ a.btn { text-decoration: none; }
   $('b-save').addEventListener('click', () => save(false));
   $('b-restart').addEventListener('click', () => {
     closeMenus();
-    if (!confirm('Restart the machine? Anything not saved to a file is lost (files in /mnt stay).')) return;
-    emu.restart(); toast('Restarting...');
+    if (!confirm('Restart the machine? Anything not saved is lost.')) return;
+    boot(null); toast('Restarting...');
   });
   $('b-full').addEventListener('click', async () => {
     try {
@@ -601,20 +699,35 @@ a.btn { text-decoration: none; }
     } catch { toast('Full screen is not allowed here.'); }
   });
   $('b-help').addEventListener('click', () => openDialog('d-help'));
-  $('b-settings').addEventListener('click', async () => {
-    $('set-ram').value = String(prefs.get('ram', 64));
+
+  for (const [id, m] of Object.entries(MACHINES)) {
+    const o = document.createElement('option'); o.value = id; o.textContent = m.name + ' (' + m.label + ')'; $('set-machine').appendChild(o);
+  }
+  async function fillSettings() {
+    $('set-machine').value = mid;
+    $('set-ram').value = String(prefs.get('ram-' + mid, M().ram));
     $('set-auto').checked = prefs.get('auto', true);
     const s = await getSnap();
-    $('set-snap').textContent = s ? 'Saved ' + ago(s.when) + ' (' + mb(s.size) + ', ' + s.ram + ' MB RAM).' : 'No saved machine.';
+    $('set-snap').textContent = s ? M().name + ' saved ' + ago(s.when) + ' (' + mb(s.size) + ', ' + s.ram + ' MB RAM).' : 'No saved ' + M().name.toLowerCase() + '.';
     $('b-erase').disabled = !s;
-    openDialog('d-settings');
+  }
+  $('b-settings').addEventListener('click', async () => { await fillSettings(); openDialog('d-settings'); });
+  $('set-machine').addEventListener('change', async (e) => {
+    const next = e.target.value;
+    if (next === mid) return;
+    if (running && Date.now() - lastSave > 60000 && !confirm('Switch to the ' + MACHINES[next].name.toLowerCase() + '? Anything not saved on this machine is lost.')) { e.target.value = mid; return; }
+    $('d-settings').close();
+    mid = next; prefs.set('machine', mid);
+    if (emu) { try { emu.destroy(); } catch {} emu = null; }
+    running = false; lastSave = 0; showSaved();
+    start();
   });
-  $('set-ram').addEventListener('change', (e) => { prefs.set('ram', Number(e.target.value)); toast('Used the next time you start a fresh machine.'); });
+  $('set-ram').addEventListener('change', (e) => { prefs.set('ram-' + mid, Number(e.target.value)); toast('Used the next time you start a fresh ' + M().name.toLowerCase() + '.'); });
   $('set-auto').addEventListener('change', (e) => prefs.set('auto', e.target.checked));
   $('b-erase').addEventListener('click', async () => {
-    if (!confirm('Erase your saved machine? This cannot be undone.')) return;
+    if (!confirm('Erase your saved ' + M().name.toLowerCase() + '? This cannot be undone.')) return;
     await delSnap().catch(() => {}); lastSave = 0; showSaved();
-    $('set-snap').textContent = 'No saved machine.'; $('b-erase').disabled = true; toast('Saved machine erased.');
+    await fillSettings(); toast('Saved machine erased.');
   });
 
   // install (web version) / offline copy
@@ -626,15 +739,12 @@ a.btn { text-decoration: none; }
   // Fetch it rather than follow the link: some hosts put a notice page in front of page visits.
   $('b-offline').addEventListener('click', async (e) => {
     e.preventDefault(); closeMenus();
-    toast('Downloading the offline copy (about 10 MB)...', 60000);
+    toast('Downloading the offline copy (about ' + (CFG.offlineMB || 50) + ' MB)...', 120000);
     try {
       const r = await fetch('TuxBox.html', { cache: 'no-store' });
       const html = await r.text();
       if (!r.ok || !html.includes('window.TUX=')) throw new Error('bad response');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-      a.download = 'TuxBox.html'; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      saveBlob(html, 'TuxBox.html', 'text/html');
       toast('Saved TuxBox.html. Open it from your Downloads folder, even with no internet.', 5000);
     } catch { toast('Could not download the offline copy. Check your connection and try again.', 5000); }
   });
@@ -644,17 +754,20 @@ a.btn { text-decoration: none; }
   // ---------- go ----------
   $('b-resume').addEventListener('click', async () => { const s = await getSnap(); lastSave = s ? s.when : 0; showSaved(); boot(s); });
   $('b-fresh').addEventListener('click', () => boot(null));
-  (async () => {
+  async function start() {
+    applyMachineUi();
+    for (const b of ['b-save', 'b-files', 'b-paste', 'b-keys', 'b-restart']) $(b).disabled = true;
     const s = await getSnap();
     if (s && s.data) {
       $('ov-boot').hidden = true; $('ov-resume').hidden = false;
       $('resume-when').textContent = ago(s.when);
       setStatus('Ready', '');
-      loadAll().catch(() => {}); // start fetching while they choose
+      loadMachine(M()).catch(() => {}); // start fetching while they choose
     } else {
       boot(null);
     }
-  })();
+  }
+  start();
 })();
 </script>
 </body>

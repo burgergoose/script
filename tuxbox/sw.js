@@ -1,6 +1,6 @@
-// TuxBox offline cache (version 1.0.1)
-const CACHE = 'tuxbox-1.0.1';
-const FILES = ["index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","vendor/libv86.js?v=1.0.1","vendor/v86.wasm?v=1.0.1","vendor/seabios.bin?v=1.0.1","vendor/vgabios.bin?v=1.0.1","vendor/linux4.iso?v=1.0.1"];
+// TuxBox offline cache (version 2.0.0)
+const CACHE = 'tuxbox-2.0.0';
+const FILES = ["index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","vendor/libv86.js?v=2.0.0","vendor/v86.wasm?v=2.0.0","vendor/seabios.bin?v=2.0.0","vendor/vgabios.bin?v=2.0.0","vendor/tinycore.iso?v=2.0.0","vendor/linux4.iso?v=2.0.0"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
