@@ -240,7 +240,7 @@ a.btn { text-decoration: none; }
 
 <div id="toast" role="status"></div>
 
-<script>window.TUX={"mode":"web","base":"vendor/","v":"1.0.0","sizes":{"libv86.js":359857,"v86.wasm":2007347,"seabios.bin":131072,"vgabios.bin":36352,"linux4.iso":7731200}};</script>
+<script>window.TUX={"mode":"web","base":"vendor/","v":"1.0.1","sizes":{"libv86.js":359857,"v86.wasm":2007347,"seabios.bin":131072,"vgabios.bin":36352,"linux4.iso":7731200}};</script>
 
 <script>
 (() => {
@@ -623,6 +623,21 @@ a.btn { text-decoration: none; }
   window.addEventListener('appinstalled', () => { $('b-install').hidden = true; toast('Installed. Find TuxBox in your launcher.'); });
   $('b-install').addEventListener('click', async () => { closeMenus(); if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('b-install').hidden = true; } });
   if (CFG.mode === 'web') $('b-offline').hidden = false;
+  // Fetch it rather than follow the link: some hosts put a notice page in front of page visits.
+  $('b-offline').addEventListener('click', async (e) => {
+    e.preventDefault(); closeMenus();
+    toast('Downloading the offline copy (about 10 MB)...', 60000);
+    try {
+      const r = await fetch('TuxBox.html', { cache: 'no-store' });
+      const html = await r.text();
+      if (!r.ok || !html.includes('window.TUX=')) throw new Error('bad response');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      a.download = 'TuxBox.html'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast('Saved TuxBox.html. Open it from your Downloads folder, even with no internet.', 5000);
+    } catch { toast('Could not download the offline copy. Check your connection and try again.', 5000); }
+  });
   $('foot-mode').textContent = CFG.mode === 'file' ? 'Offline copy' : (matchMedia('(display-mode: standalone)').matches ? 'Installed app' : '');
   if (CFG.mode === 'web' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 

@@ -1,6 +1,6 @@
-// TuxBox offline cache (version 1.0.0)
-const CACHE = 'tuxbox-1.0.0';
-const FILES = ["index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","vendor/libv86.js?v=1.0.0","vendor/v86.wasm?v=1.0.0","vendor/seabios.bin?v=1.0.0","vendor/vgabios.bin?v=1.0.0","vendor/linux4.iso?v=1.0.0"];
+// TuxBox offline cache (version 1.0.1)
+const CACHE = 'tuxbox-1.0.1';
+const FILES = ["index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-512.png","vendor/libv86.js?v=1.0.1","vendor/v86.wasm?v=1.0.1","vendor/seabios.bin?v=1.0.1","vendor/vgabios.bin?v=1.0.1","vendor/linux4.iso?v=1.0.1"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
@@ -11,11 +11,21 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (req.mode === 'navigate') {
-    // page: try the network first so updates arrive, fall back to the cached copy offline
-    e.respondWith(fetch(req).then((r) => { const copy = r.clone(); if (r.ok) caches.open(CACHE).then((c) => c.put('index.html', copy)); return r; })
-      .catch(() => caches.match('index.html')));
+  const page = new URL('index.html', self.registration.scope).href;
+  if (req.mode === 'navigate' && req.url.split(/[?#]/)[0] === page) {
+    // The app page comes from the cache, so it opens offline and skips the host's
+    // "one more step" notice (which only page visits get). A plain fetch refreshes the
+    // cached copy in the background; an update shows up the next time TuxBox opens.
+    e.respondWith(caches.match('index.html').then((hit) => {
+      const update = fetch('index.html', { cache: 'no-store' }).then(async (r) => {
+        const text = r.ok ? await r.clone().text() : '';
+        if (text.includes('window.TUX=')) (await caches.open(CACHE)).put('index.html', r);
+      }).catch(() => {});
+      if (hit) { e.waitUntil(update); return hit; }
+      return fetch(req);
+    }));
     return;
   }
+  if (req.mode === 'navigate') return;
   e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
 });
