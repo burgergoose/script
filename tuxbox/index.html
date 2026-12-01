@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TuxBox</title>
+<meta name="description" content="A Linux virtual machine that runs inside Chrome. Works on Chromebooks, no install needed.">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1117'/%3E%3Cpath d='M16 22l12 10-12 10' fill='none' stroke='%233ddc84' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M32 44h16' stroke='%233ddc84' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root {
+  --bg: #0b0e13; --panel: #121821; --panel2: #18202b; --line: #243040; --text: #e6edf3;
+  --muted: #8b98a9; --accent: #3ddc84; --accent-ink: #062a15; --warn: #f0b429; --bad: #ff6b6b;
+  --radius: 10px; --bar: 54px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+button { font: inherit; color: inherit; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* top bar */
+.bar { height: var(--bar); display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .2px; white-space: nowrap; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: #0d1117; border: 1px solid var(--line); display: grid; place-items: center; }
+.logo svg { width: 18px; height: 18px; stroke: var(--accent); }
+.chip { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 6px; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.run { color: var(--accent); } .chip.load { color: var(--warn); } .chip.bad { color: var(--bad); }
+.saved { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tools { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--text); font-size: 14px; white-space: nowrap; }
+.btn:hover { background: var(--panel2); border-color: var(--line); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.btn.primary:hover { filter: brightness(1.08); border-color: transparent; background: var(--accent); }
+.btn.ghost { border-color: var(--line); }
+.btn.danger { color: var(--bad); }
+@media (max-width: 980px) { .tools .btn .lbl { display: none; } .saved { display: none; } }
+@media (max-width: 560px) { .brand .name, #b-full, .foot span:nth-child(n+3) { display: none; } .tools .btn { padding: 0 8px; } }
+
+/* machine screen */
+main { position: absolute; top: var(--bar); left: 0; right: 0; bottom: 30px; background: #000; overflow: hidden; }
+#fit { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
+#screen_container { position: relative; }
+#screen_container > div { white-space: pre; font: 14px/1 "Courier New", Courier, monospace; color: #c6c6c6; }
+#screen_container canvas { display: block; image-rendering: pixelated; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 12px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.foot b { color: var(--text); font-weight: 600; }
+kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); }
+
+/* overlays */
+.overlay { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 30%, #13202b 0%, var(--bg) 70%); z-index: 5; padding: 16px; }
+.overlay[hidden] { display: none; }
+.card { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 26px; box-shadow: 0 20px 60px #0008; }
+.card h1 { margin: 14px 0 6px; font-size: 22px; }
+.card p { margin: 0 0 18px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+.card .big-logo { width: 52px; height: 52px; border-radius: 13px; }
+.card .big-logo svg { width: 28px; height: 28px; }
+.prog { height: 6px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
+.prog > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.prog-txt { margin-top: 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stack { display: grid; gap: 10px; }
+.stack .btn { justify-content: center; height: 42px; }
+.meta { font-size: 12px; color: var(--muted); text-align: center; margin-top: 4px; }
+.err { color: var(--bad); font-size: 14px; line-height: 1.5; }
+
+/* dialogs */
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); padding: 0; width: min(560px, calc(100vw - 24px)); max-height: min(80vh, 640px); box-shadow: 0 20px 60px #000a; }
+dialog::backdrop { background: #0009; }
+dialog:not([open]) { display: none; }
+dialog[open] { display: flex; flex-direction: column; }
+.dh { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.dh h2 { margin: 0; font-size: 16px; flex: 1; }
+.db { padding: 16px; overflow: auto; }
+.df { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.db p, .db li { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.db h3 { font-size: 14px; margin: 16px 0 6px; } .db h3:first-child { margin-top: 0; }
+.db code { font: 13px ui-monospace, monospace; background: var(--panel2); padding: 1px 5px; border-radius: 4px; color: var(--text); }
+textarea { width: 100%; min-height: 160px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 13px ui-monospace, monospace; }
+.crumb { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font: 13px ui-monospace, monospace; color: var(--muted); }
+.files { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.files li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.files li:first-child { border-top: 0; }
+.files li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files li .s { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.files li.dir .n { cursor: pointer; } .files li.dir .n:hover { text-decoration: underline; }
+.files .empty { color: var(--muted); justify-content: center; padding: 22px; }
+.icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; }
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+.drop.over { border-color: var(--accent); color: var(--accent); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .t { font-size: 14px; } .row .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; height: 34px; padding: 0 8px; font: inherit; }
+.switch { position: relative; width: 40px; height: 22px; flex: none; }
+.switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--line); transition: .15s; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: .15s; }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { left: 21px; }
+
+/* menus + toast */
+a.btn { text-decoration: none; }
+[hidden] { display: none !important; }
+.menu { position: absolute; z-index: 20; width: 250px; max-width: calc(100vw - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 40px #000a; }
+.menu[hidden] { display: none; }
+.menu .btn { width: 100%; justify-content: flex-start; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+#toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(20px); background: var(--panel2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: calc(100vw - 32px); }
+#toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <div class="logo"><svg class="i" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
+    <span class="name">TuxBox</span>
+    <span class="chip load" id="status">Starting</span>
+    <span class="saved" id="saved-at"></span>
+  </div>
+  <nav class="tools">
+    <button class="btn" id="b-save" disabled title="Save the machine so it comes back next time"><svg class="i" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg><span class="lbl">Save</span></button>
+    <button class="btn" id="b-files" disabled title="Move files in and out (they appear in /mnt)"><svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span class="lbl">Files</span></button>
+    <button class="btn" id="b-paste" disabled title="Type text into the machine (Ctrl+Shift+V)"><svg class="i" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><span class="lbl">Paste</span></button>
+    <button class="btn" id="b-keys" disabled title="Special keys"><svg class="i" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg><span class="lbl">Keys</span></button>
+    <button class="btn" id="b-full" title="Full screen"><svg class="i" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span class="lbl">Full screen</span></button>
+    <button class="btn icon-btn" id="b-more" title="More"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button>
+  </nav>
+</header>
+
+<main id="stage">
+  <div id="fit"><div id="screen_container"><div></div><canvas style="display:none"></canvas></div></div>
+
+  <div class="overlay" id="ov-boot">
+    <div class="card">
+      <div class="logo big-logo"><svg class="i" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
+      <h1 id="boot-title">Starting TuxBox</h1>
+      <p id="boot-sub">Loading the Linux machine. This runs completely inside Chrome.</p>
+      <div class="prog"><i id="boot-bar"></i></div>
+      <div class="prog-txt" id="boot-txt">Preparing...</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="ov-resume" hidden>
+    <div class="card">
+      <div class="logo big-logo"><svg class="i" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg></div>
+      <h1>Welcome back</h1>
+      <p>Your machine was saved <b id="resume-when"></b>. Pick up where you left off, or start a fresh one.</p>
+      <div class="stack">
+        <button class="btn primary" id="b-resume"><svg class="i" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>Resume my machine</button>
+        <button class="btn ghost" id="b-fresh">Start a fresh machine</button>
+      </div>
+      <div class="meta">Starting fresh keeps your save until the next time you save.</div>
+    </div>
+  </div>
+</main>
+
+<div class="foot">
+  <span>Click the screen, then type</span>
+  <span>Files: <b>/mnt</b></span>
+  <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> paste</span>
+  <span id="foot-mode"></span>
+</div>
+
+<div class="menu" id="m-keys" hidden>
+  <button class="btn" data-keys="ctrlc">Ctrl + C <span class="meta" style="margin:0 0 0 auto">stop program</span></button>
+  <button class="btn" data-keys="ctrld">Ctrl + D <span class="meta" style="margin:0 0 0 auto">end input</span></button>
+  <button class="btn" data-keys="esc">Esc</button>
+  <button class="btn" data-keys="tab">Tab</button>
+  <button class="btn" data-keys="cad">Ctrl + Alt + Del</button>
+  <hr>
+  <button class="btn" id="b-copy"><svg class="i" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy screen text</button>
+</div>
+
+<div class="menu" id="m-more" hidden>
+  <button class="btn" id="b-install" hidden><svg class="i" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4M12 7v6M9 10l3 3 3-3"/></svg>Install as an app</button>
+  <a class="btn" id="b-offline" href="TuxBox.html" download="TuxBox.html" hidden><svg class="i" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>Download offline copy</a>
+  <button class="btn" id="b-restart" disabled><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Restart machine</button>
+  <button class="btn" id="b-settings"><svg class="i" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>Settings</button>
+  <button class="btn" id="b-help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Help</button>
+</div>
+
+<dialog id="d-files">
+  <div class="dh"><h2>Files</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="db">
+    <div class="drop" id="drop">Drop files here, or <button class="btn ghost" id="b-upload" style="height:30px;display:inline-flex"><svg class="i" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>Choose files</button>
+      <input type="file" id="file-in" multiple hidden></div>
+    <div class="crumb"><button class="btn icon-btn ghost" id="b-up" title="Up one folder"><svg class="i" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg></button><span id="crumb"></span></div>
+    <ul class="files" id="file-list"></ul>
+  </div>
+  <div class="df"><span class="meta" style="margin:0 auto 0 0;align-self:center">Inside Linux this folder is <code>/mnt</code></span><button class="btn ghost" id="b-refresh">Refresh</button></div>
+</dialog>
+
+<dialog id="d-paste">
+  <div class="dh"><h2>Type text into the machine</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="db"><textarea id="paste-txt" spellcheck="false" placeholder="Paste or write text here. It is typed into Linux, key by key."></textarea></div>
+  <div class="df"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="b-type">Type it</button></div>
+</dialog>
+
+<dialog id="d-settings">
+  <div class="dh"><h2>Settings</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="db">
+    <div class="row"><div><div class="t">Memory (RAM)</div><div class="d">Used the next time you start a fresh machine.</div></div>
+      <select id="set-ram"><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option></select></div>
+    <div class="row"><div><div class="t">Auto-save</div><div class="d">Saves every 3 minutes and whenever you switch away.</div></div>
+      <label class="switch"><input type="checkbox" id="set-auto"><span></span></label></div>
+    <div class="row"><div><div class="t">Erase saved machine</div><div class="d" id="set-snap">No saved machine.</div></div>
+      <button class="btn ghost danger" id="b-erase">Erase</button></div>
+  </div>
+</dialog>
+
+<dialog id="d-help">
+  <div class="dh"><h2>About TuxBox</h2><button class="btn icon-btn" data-close title="Close"><svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="db">
+    <h3>What this is</h3>
+    <p>A small Linux computer that runs inside Chrome, using the v86 emulator. Nothing is installed on your Chromebook, and it works with no internet once it has loaded.</p>
+    <h3>Using it</h3>
+    <ul>
+      <li>Click the black screen, then type. Try <code>ls</code>, <code>vi notes.txt</code>, <code>top</code> or <code>uname -a</code>.</li>
+      <li><b>Files</b> moves files between your Chromebook and Linux. Inside Linux they are in <code>/mnt</code>.</li>
+      <li><b>Save</b> keeps the whole machine (programs, files, what is on screen) so it comes back next time.</li>
+      <li><b>Keys</b> sends keys Chrome would otherwise keep, like <code>Ctrl+Alt+Del</code>.</li>
+    </ul>
+    <h3>Good to know</h3>
+    <ul>
+      <li>It can't run Windows <code>.exe</code> programs. Only Linux programs run here.</li>
+      <li>This first version has no internet inside the machine.</li>
+      <li>Saves live in this browser only. Clearing site data erases them.</li>
+    </ul>
+    <h3>Credits</h3>
+    <p>v86 emulator by Fabian Hemmer and contributors (BSD-2 licence, github.com/copy/v86). Linux/Buildroot image from the v86 project (GPL).</p>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>window.TUX={"mode":"web","base":"vendor/","v":"1.0.0","sizes":{"libv86.js":359857,"v86.wasm":2007347,"seabios.bin":131072,"vgabios.bin":36352,"linux4.iso":7731200}};</script>
+
+<script>
+(() => {
+  'use strict';
+  const CFG = window.TUX || { mode: 'web' };
+  const $ = (id) => document.getElementById(id);
+  const DB_NAME = 'tuxbox', STORE = 'snap', KEY = 'main';
+  const AUTO_MS = 3 * 60 * 1000;
+  let emu = null, running = false, booting = false, saving = false, lastSave = 0, currentRam = 64;
+
+  // ---------- small helpers ----------
+  const prefs = (() => {
+    let p = {};
+    try { p = JSON.parse(localStorage.getItem('tuxbox.prefs') || '{}'); } catch {}
+    return {
+      get: (k, d) => (k in p ? p[k] : d),
+      set: (k, v) => { p[k] = v; try { localStorage.setItem('tuxbox.prefs', JSON.stringify(p)); } catch {} },
+    };
+  })();
+  let toastT;
+  function toast(msg, ms = 2600) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+  }
+  function setStatus(text, cls) { const s = $('status'); s.textContent = text; s.className = 'chip ' + (cls || ''); }
+  const mb = (n) => n < 1024 ? n + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB';
+  function ago(t) {
+    const s = Math.round((Date.now() - t) / 1000);
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    return new Date(t).toLocaleString();
+  }
+  function showSaved() { $('saved-at').textContent = lastSave ? 'Saved ' + ago(lastSave) : ''; }
+  setInterval(showSaved, 30000);
+
+  // ---------- saved machine (IndexedDB) ----------
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbDo(mode, fn) {
+    const db = await idb();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(STORE, mode); const req = fn(tx.objectStore(STORE));
+      tx.oncomplete = () => { db.close(); res(req && req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+    });
+  }
+  const getSnap = () => idbDo('readonly', (s) => s.get(KEY)).catch(() => null);
+  const putSnap = (v) => idbDo('readwrite', (s) => s.put(v, KEY));
+  const delSnap = () => idbDo('readwrite', (s) => s.delete(KEY));
+
+  async function gz(buf, back) {
+    const stream = new Blob([buf]).stream().pipeThrough(back ? new DecompressionStream('gzip') : new CompressionStream('gzip'));
+    return new Response(stream).arrayBuffer();
+  }
+
+  // ---------- loading the machine's files ----------
+  const PARTS = [
+    ['libv86.js', 'engine'], ['v86.wasm', 'engine'], ['seabios.bin', 'BIOS'], ['vgabios.bin', 'BIOS'], ['linux4.iso', 'Linux'],
+  ];
+  function progress(frac, txt) {
+    $('boot-bar').style.width = Math.round(frac * 100) + '%';
+    if (txt) $('boot-txt').textContent = txt;
+  }
+  async function fetchWithProgress(url, onBytes) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(url + ' (' + r.status + ')');
+    if (!r.body) return r.arrayBuffer();
+    const reader = r.body.getReader(); const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length; onBytes(got);
+    }
+    const out = new Uint8Array(got); let o = 0;
+    for (const c of chunks) { out.set(c, o); o += c.length; }
+    return out.buffer;
+  }
+  async function loadPart(name, i) {
+    const base = i / PARTS.length, step = 1 / PARTS.length;
+    if (CFG.mode === 'file') {
+      const el = document.getElementById('a-' + name);
+      if (!el) throw new Error('missing ' + name);
+      progress(base, 'Unpacking ' + PARTS[i][1] + '...');
+      const packed = await (await fetch('data:application/octet-stream;base64,' + el.textContent.trim())).arrayBuffer();
+      const out = await gz(packed, true);
+      progress(base + step);
+      return out;
+    }
+    const size = (CFG.sizes || {})[name] || 0;
+    return fetchWithProgress((CFG.base || 'vendor/') + name + (CFG.v ? '?v=' + CFG.v : ''), (got) => {
+      progress(base + step * (size ? Math.min(1, got / size) : 0.5), 'Downloading ' + PARTS[i][1] + '... ' + mb(got) + (size ? ' of ' + mb(size) : ''));
+    });
+  }
+  let filesP = null;
+  function loadAll() {
+    filesP = filesP || (async () => {
+      const got = {};
+      for (let i = 0; i < PARTS.length; i++) got[PARTS[i][0]] = await loadPart(PARTS[i][0], i);
+      if (!window.V86) {
+        const url = URL.createObjectURL(new Blob([got['libv86.js']], { type: 'text/javascript' }));
+        await new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = () => rej(new Error('engine failed to load')); document.head.appendChild(s); });
+      }
+      return got;
+    })().catch((e) => { filesP = null; throw e; });
+    return filesP;
+  }
+
+  // ---------- fitting the screen to the window ----------
+  const fit = $('fit'), stage = $('stage'), sc = $('screen_container');
+  function refit() {
+    const txt = sc.firstElementChild, cv = sc.querySelector('canvas');
+    const graphic = cv.style.display !== 'none';
+    const w = graphic ? cv.offsetWidth : txt.offsetWidth, h = graphic ? cv.offsetHeight : txt.offsetHeight;
+    if (!w || !h) return;
+    const sw = stage.clientWidth - 16, sh = stage.clientHeight - 16;
+    let k = Math.min(sw / w, sh / h);
+    if (k > 1) k = Math.max(1, Math.floor(k * 4) / 4);
+    fit.style.transform = `scale(${k}) translate(-50%, -50%)`;
+  }
+  new ResizeObserver(refit).observe(stage);
+  setInterval(refit, 400);
+
+  // ---------- starting ----------
+  async function boot(snapshot) {
+    booting = true;
+    $('ov-resume').hidden = true; $('ov-boot').hidden = false;
+    $('boot-title').textContent = snapshot ? 'Resuming your machine' : 'Starting TuxBox';
+    setStatus('Loading', 'load');
+    try {
+      const f = await loadAll();
+      progress(1, snapshot ? 'Restoring your saved machine...' : 'Turning the machine on...');
+      let state;
+      if (snapshot) state = await gz(await snapshot.data.arrayBuffer(), true);
+      currentRam = snapshot ? snapshot.ram : Number(prefs.get('ram', 64));
+      if (emu) { try { emu.destroy(); } catch {} emu = null; }
+      emu = new window.V86({
+        wasm_fn: async (imports) => (await WebAssembly.instantiate(f['v86.wasm'], imports)).instance.exports,
+        memory_size: currentRam * 1048576,
+        vga_memory_size: 8 * 1048576,
+        screen_container: sc,
+        bios: { buffer: f['seabios.bin'] },
+        vga_bios: { buffer: f['vgabios.bin'] },
+        cdrom: { buffer: f['linux4.iso'] },
+        filesystem: {},
+        initial_state: state ? { buffer: state } : undefined,
+        autostart: true,
+      });
+      if (!snapshot) tidyFirstBoot();
+      emu.add_listener('emulator-started', () => {
+        running = true; booting = false;
+        $('ov-boot').hidden = true;
+        setStatus('Running', 'run');
+        for (const b of ['b-save', 'b-files', 'b-paste', 'b-keys', 'b-restart']) $(b).disabled = false;
+        refit();
+      });
+      emu.add_listener('emulator-stopped', () => { if (running) setStatus('Paused', ''); });
+    } catch (e) {
+      booting = false;
+      setStatus('Error', 'bad');
+      $('boot-title').textContent = 'TuxBox could not start';
+      $('boot-sub').innerHTML = '';
+      const p = document.createElement('span'); p.className = 'err';
+      p.textContent = (e && e.message ? e.message : String(e)) + '. Try reloading the page.';
+      $('boot-sub').appendChild(p);
+      console.error(e);
+    }
+  }
+
+  // On a fresh boot: once the shell prompt shows, quiet the kernel messages and print a short welcome.
+  function tidyFirstBoot() {
+    const me = emu, t0 = Date.now();
+    const timer = setInterval(() => {
+      if (me !== emu || Date.now() - t0 > 120000) return clearInterval(timer);
+      const txt = sc.firstElementChild.innerText;
+      if (!/~%/.test(txt)) return;
+      clearInterval(timer);
+      setTimeout(() => {
+        if (me !== emu) return;
+        kb(true);
+        emu.keyboard_send_text("dmesg -n 1; clear; printf '\\n  Welcome to TuxBox - Linux running inside Chrome.\\n\\n  Your files (Files button) are in /mnt.   Try: ls /   vi notes.txt   top\\n\\n'\n");
+      }, 1500);
+    }, 300);
+  }
+
+  // ---------- saving ----------
+  async function save(quiet) {
+    if (!emu || !running || saving) return;
+    saving = true; if (!quiet) setStatus('Saving', 'load');
+    try {
+      const raw = await emu.save_state();
+      const packed = await gz(raw);
+      await putSnap({ v: 1, ram: currentRam, when: Date.now(), size: packed.byteLength, data: new Blob([packed]) });
+      lastSave = Date.now(); showSaved();
+      if (!quiet) toast('Saved (' + mb(packed.byteLength) + '). It will come back next time.');
+    } catch (e) {
+      console.error(e);
+      toast('Could not save: ' + (e && e.message ? e.message : e), 4500);
+    } finally {
+      saving = false; if (running) setStatus('Running', 'run');
+    }
+  }
+  setInterval(() => { if (prefs.get('auto', true) && running && !document.hidden) save(true); }, AUTO_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && prefs.get('auto', true) && running && Date.now() - lastSave > 20000) save(true);
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (running && Date.now() - lastSave > 60000) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- keyboard focus: dialogs and menus must not leak keys into Linux ----------
+  function kb(on) { if (emu) try { emu.keyboard_set_status(on); } catch {} }
+  function openDialog(id) { closeMenus(); kb(false); $(id).showModal(); }
+  for (const d of document.querySelectorAll('dialog')) {
+    d.addEventListener('close', () => kb(true));
+    d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  }
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+  // buttons should never keep focus (Enter/Space would press them again while typing in Linux)
+  document.addEventListener('click', (e) => { const b = e.target.closest('.bar .btn, .menu .btn'); if (b) setTimeout(() => b.blur(), 0); });
+
+  // menus
+  function closeMenus() { for (const m of document.querySelectorAll('.menu')) m.hidden = true; kb(!document.querySelector('dialog[open]')); }
+  function toggleMenu(menu, anchor) {
+    const open = menu.hidden; closeMenus(); if (!open) return;
+    const r = anchor.getBoundingClientRect();
+    menu.hidden = false;
+    menu.style.top = (r.bottom + 6) + 'px';
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, r.right - menu.offsetWidth)) + 'px';
+    kb(false);
+  }
+  $('b-keys').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('m-keys'), $('b-keys')); });
+  $('b-more').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu($('m-more'), $('b-more')); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.menu:not([hidden])')) { closeMenus(); e.stopPropagation(); } }, true);
+
+  // special keys (PS/2 scancodes; 0x80 bit = key release)
+  const KEYS = {
+    ctrlc: [0x1d, 0x2e, 0xae, 0x9d], ctrld: [0x1d, 0x20, 0xa0, 0x9d],
+    esc: [0x01, 0x81], tab: [0x0f, 0x8f],
+    cad: [0x1d, 0x38, 0xe0, 0x53, 0xe0, 0xd3, 0xb8, 0x9d],
+  };
+  for (const b of document.querySelectorAll('[data-keys]')) {
+    b.addEventListener('click', () => { closeMenus(); if (emu) emu.keyboard_send_scancodes(KEYS[b.dataset.keys]); });
+  }
+  $('b-copy').addEventListener('click', async () => {
+    closeMenus();
+    const text = sc.firstElementChild.innerText.replace(/[  ]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    try { await navigator.clipboard.writeText(text); toast('Copied what is on the screen.'); }
+    catch { toast('Chrome blocked copying. Use Paste > select the text instead.'); }
+  });
+
+  // ---------- paste ----------
+  $('b-paste').addEventListener('click', () => { openDialog('d-paste'); $('paste-txt').focus(); });
+  $('b-type').addEventListener('click', () => {
+    const t = $('paste-txt').value; $('d-paste').close();
+    kb(true); // the dialog's own close event comes later; Linux must hear the keys now
+    if (t && emu) { emu.keyboard_send_text(t.replace(/\r\n?/g, '\n')); toast('Typing ' + t.length + ' characters...'); }
+  });
+  window.addEventListener('keydown', async (e) => {
+    if (!(e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) || !running) return;
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.nodeName)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t) emu.keyboard_send_text(t.replace(/\r\n?/g, '\n'));
+    } catch { openDialog('d-paste'); $('paste-txt').focus(); }
+  }, true);
+
+  // ---------- files (the shared /mnt folder) ----------
+  let cwd = '/';
+  const fs = () => emu && emu.fs9p;
+  function listDir(path) {
+    const f = fs(); const names = (f && f.read_dir(path)) || [];
+    return names.map((n) => {
+      const p = path + n; const s = f.SearchPath(p);
+      const node = s.id >= 0 ? f.GetInode(s.id) : null;
+      return { name: n, path: p, dir: s.id >= 0 && f.IsDirectory(s.id), size: node ? node.size : 0 };
+    }).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
+  }
+  function renderFiles() {
+    $('crumb').textContent = '/mnt' + (cwd === '/' ? '' : cwd.replace(/\/$/, ''));
+    $('b-up').disabled = cwd === '/';
+    const ul = $('file-list'); ul.textContent = '';
+    const items = listDir(cwd);
+    if (!items.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Empty. Add files above, or save files to /mnt inside Linux.'; ul.appendChild(li); return; }
+    for (const it of items) {
+      const li = document.createElement('li'); if (it.dir) li.className = 'dir';
+      li.innerHTML = it.dir
+        ? '<svg class="i" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>'
+        : '<svg class="i" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = it.name; li.appendChild(n);
+      if (it.dir) {
+        n.addEventListener('click', () => { cwd = it.path + '/'; renderFiles(); });
+      } else {
+        const s = document.createElement('span'); s.className = 's'; s.textContent = mb(it.size); li.appendChild(s);
+        const dl = document.createElement('button'); dl.className = 'btn icon-btn'; dl.title = 'Download to Chromebook';
+        dl.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>';
+        dl.addEventListener('click', () => download(it));
+        li.appendChild(dl);
+      }
+      const del = document.createElement('button'); del.className = 'btn icon-btn danger'; del.title = 'Delete';
+      del.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+      del.addEventListener('click', () => {
+        if (!confirm('Delete "' + it.name + '"' + (it.dir ? ' and everything in it' : '') + '? This cannot be undone.')) return;
+        try { it.dir ? fs().RecursiveDelete(it.path) : fs().DeleteNode(it.path); if (it.dir) fs().DeleteNode(it.path); } catch (e) { console.error(e); }
+        renderFiles();
+      });
+      li.appendChild(del);
+      ul.appendChild(li);
+    }
+  }
+  async function download(it) {
+    try {
+      const data = await emu.read_file(it.path);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+      a.download = it.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch (e) { toast('Could not read ' + it.name); console.error(e); }
+  }
+  async function upload(list) {
+    let n = 0;
+    for (const file of list) {
+      const name = file.name.replace(/[\/\\]/g, '_');
+      try { await emu.create_file(cwd + name, new Uint8Array(await file.arrayBuffer())); n++; }
+      catch (e) { console.error(e); toast('Could not add ' + name); }
+    }
+    if (n) toast(n + (n === 1 ? ' file' : ' files') + ' added to /mnt' + (cwd === '/' ? '' : cwd.replace(/\/$/, '')));
+    renderFiles();
+  }
+  $('b-files').addEventListener('click', () => { openDialog('d-files'); renderFiles(); });
+  $('b-refresh').addEventListener('click', renderFiles);
+  $('b-up').addEventListener('click', () => { cwd = cwd.replace(/[^/]+\/$/, '') || '/'; renderFiles(); });
+  $('b-upload').addEventListener('click', () => $('file-in').click());
+  $('file-in').addEventListener('change', (e) => { upload(e.target.files); e.target.value = ''; });
+  const drop = $('drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files); });
+
+  // ---------- other buttons ----------
+  $('b-save').addEventListener('click', () => save(false));
+  $('b-restart').addEventListener('click', () => {
+    closeMenus();
+    if (!confirm('Restart the machine? Anything not saved to a file is lost (files in /mnt stay).')) return;
+    emu.restart(); toast('Restarting...');
+  });
+  $('b-full').addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+      await document.documentElement.requestFullscreen();
+      if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock().catch(() => {});
+    } catch { toast('Full screen is not allowed here.'); }
+  });
+  $('b-help').addEventListener('click', () => openDialog('d-help'));
+  $('b-settings').addEventListener('click', async () => {
+    $('set-ram').value = String(prefs.get('ram', 64));
+    $('set-auto').checked = prefs.get('auto', true);
+    const s = await getSnap();
+    $('set-snap').textContent = s ? 'Saved ' + ago(s.when) + ' (' + mb(s.size) + ', ' + s.ram + ' MB RAM).' : 'No saved machine.';
+    $('b-erase').disabled = !s;
+    openDialog('d-settings');
+  });
+  $('set-ram').addEventListener('change', (e) => { prefs.set('ram', Number(e.target.value)); toast('Used the next time you start a fresh machine.'); });
+  $('set-auto').addEventListener('change', (e) => prefs.set('auto', e.target.checked));
+  $('b-erase').addEventListener('click', async () => {
+    if (!confirm('Erase your saved machine? This cannot be undone.')) return;
+    await delSnap().catch(() => {}); lastSave = 0; showSaved();
+    $('set-snap').textContent = 'No saved machine.'; $('b-erase').disabled = true; toast('Saved machine erased.');
+  });
+
+  // install (web version) / offline copy
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('b-install').hidden = false; });
+  window.addEventListener('appinstalled', () => { $('b-install').hidden = true; toast('Installed. Find TuxBox in your launcher.'); });
+  $('b-install').addEventListener('click', async () => { closeMenus(); if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('b-install').hidden = true; } });
+  if (CFG.mode === 'web') $('b-offline').hidden = false;
+  $('foot-mode').textContent = CFG.mode === 'file' ? 'Offline copy' : (matchMedia('(display-mode: standalone)').matches ? 'Installed app' : '');
+  if (CFG.mode === 'web' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  // ---------- go ----------
+  $('b-resume').addEventListener('click', async () => { const s = await getSnap(); lastSave = s ? s.when : 0; showSaved(); boot(s); });
+  $('b-fresh').addEventListener('click', () => boot(null));
+  (async () => {
+    const s = await getSnap();
+    if (s && s.data) {
+      $('ov-boot').hidden = true; $('ov-resume').hidden = false;
+      $('resume-when').textContent = ago(s.when);
+      setStatus('Ready', '');
+      loadAll().catch(() => {}); // start fetching while they choose
+    } else {
+      boot(null);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
