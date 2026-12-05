@@ -130,8 +130,10 @@ async function main() {
   // Everything but the per-mirror index.svg lives once, under shared/.
   fs.cpSync(path.join(root, 'public'), shared, {
     recursive: true,
-    filter: (src) => !['locked.html', '404.html', 'index.svg'].includes(path.basename(src)),
+    filter: (src) => !['locked.html', '404.html', 'index.svg', 'hub.svg'].includes(path.basename(src)),
   });
+  // the mirror-grid homepage (password screen + links to every mirror) sits at the root
+  fs.copyFileSync(path.join(root, 'public', 'hub.svg'), path.join(out, 'index.svg'));
 
   // achroma.js is the main script - core/api.js (networking) and core/inject.js (page
   // injection) stay separate files locally, for easier editing, and are joined here.
